@@ -14,7 +14,9 @@ local function set_toggle(on)
   end
 end
 
-if has_action and reaper.GetToggleCommandState(section_id, cmd_id) == 1 then
+local RUNNING_KEY = "timeline_running"
+if reaper.GetExtState(MG30.SECTION, RUNNING_KEY) == "1" then
+  reaper.SetExtState(MG30.SECTION, RUNNING_KEY, "0", false)
   set_toggle(false)
   return
 end
@@ -29,6 +31,7 @@ if not MG30.find_output() then
   return
 end
 
+reaper.SetExtState(MG30.SECTION, RUNNING_KEY, "1", false)
 set_toggle(true)
 
 local events = {}
@@ -125,7 +128,8 @@ local was_playing = false
 local prev_pos = nil
 
 local function loop()
-  if has_action and reaper.GetToggleCommandState(section_id, cmd_id) ~= 1 then
+  if reaper.GetExtState(MG30.SECTION, RUNNING_KEY) ~= "1" then
+    set_toggle(false)
     return
   end
 

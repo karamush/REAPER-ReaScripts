@@ -1,5 +1,5 @@
 -- @description NUX MG-30 Control
--- @version 1.0.0
+-- @version 1.0.1
 -- @author Karamush
 -- @about
 --   Управление гитарным процессором NUX MG-30 из REAPER.
