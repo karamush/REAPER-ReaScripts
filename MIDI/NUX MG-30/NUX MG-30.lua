@@ -1,15 +1,24 @@
 -- @description NUX MG-30 Control
--- @version 1.0.2
+-- @version 1.1.0
 -- @author Karamush
 -- @about
 --   Управление гитарным процессором NUX MG-30 из REAPER.
 --   - NUX MG-30 Control: GUI-панель с сеткой всех 128 пресетов (32 банка × 4 слота), показанием текущего пресета с процессора, полем BPM и кнопкой отправки темпа проекта.
+--   - NUX MG-30 Looper: GUI-панель лупера (REC/PLAY/DUB, STOP, CLEAR, UNDO/REDO, громкость LEVEL).
+--   - NUX MG-30 Looper Rec / Stop / Clear / Undo: отдельные действия без GUI (удобно для тулбара, горячих клавиш и action-маркеров).
+--   - NUX MG-30 Looper Level: действие с вводом уровня лупа 0–100.
 --   - NUX MG-30 Send Project BPM: action без GUI для отправки текущего темпа проекта (удобно для action-маркеров).
---   - NUX MG-30 Timeline: фоновая автоматизация по маркерам/заметкам айтемов (например, "MG30: preset 07A, bpm 120"); повторный запуск action включает/выключает её.
---   Для GUI-панели требуется расширение ReaImGui (ReaPack → ReaTeam Extensions → ReaImGui).
+--   - NUX MG-30 Timeline: фоновая автоматизация по маркерам/заметкам айтемов (например, "MG30: preset 07A, bpm 120", "MG30: loop rec", "MG30: loop level 60"); повторный запуск action включает/выключает её.
+--   Для GUI-панелей требуется расширение ReaImGui (ReaPack → ReaTeam Extensions → ReaImGui).
 -- @metapackage
 -- @provides
 --   [main] NUX MG-30 Control.lua
+--   [main] NUX MG-30 Looper.lua
+--   [main] NUX MG-30 Looper Rec.lua
+--   [main] NUX MG-30 Looper Stop.lua
+--   [main] NUX MG-30 Looper Clear.lua
+--   [main] NUX MG-30 Looper Undo.lua
+--   [main] NUX MG-30 Looper Level.lua
 --   [main] NUX MG-30 Send Project BPM.lua
 --   [main] NUX MG-30 Timeline.lua
 --   [nomain] _lib/MG30.lua

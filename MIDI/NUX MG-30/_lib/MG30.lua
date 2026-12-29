@@ -5,6 +5,14 @@ local M = {}
 M.SECTION = "NUX_MG30"
 M.BPM_MIN = 40
 M.BPM_MAX = 480
+M.LOOP_CC_ACTION = 85
+M.LOOP_CC_LEVEL = 84
+M.LOOP_ACTIONS = {
+  rec = 1, record = 1, play = 1, dub = 1,
+  stop = 2,
+  clear = 4,
+  undo = 8, redo = 8,
+}
 
 function M.find_output()
   local count = reaper.GetNumMIDIOutputs()
@@ -28,6 +36,34 @@ function M.send_preset(out, program, channel)
   local status = 0xC0 + (channel - 1)
   reaper.SendMIDIMessageToHardware(out, string.char(status, program))
   return true
+end
+
+function M.send_cc(out, channel, controller, value)
+  channel = math.floor(tonumber(channel) or 1)
+  if channel < 1 then channel = 1 elseif channel > 16 then channel = 16 end
+  controller = math.floor(tonumber(controller) or 0)
+  if controller < 0 then controller = 0 elseif controller > 127 then controller = 127 end
+  value = math.floor(tonumber(value) or 0)
+  if value < 0 then value = 0 elseif value > 127 then value = 127 end
+  reaper.SendMIDIMessageToHardware(out, string.char(0xB0 + (channel - 1), controller, value))
+  return true
+end
+
+function M.loop_action_value(action)
+  return M.LOOP_ACTIONS[tostring(action or ""):lower()]
+end
+
+function M.send_loop_action(out, action, channel)
+  local value = M.loop_action_value(action)
+  if not value then return false end
+  return M.send_cc(out, channel or 1, M.LOOP_CC_ACTION, value)
+end
+
+function M.send_loop_level(out, level, channel)
+  level = math.floor(tonumber(level) or -1)
+  if level < 0 then level = 0 elseif level > 100 then level = 100 end
+  M.send_cc(out, channel or 1, M.LOOP_CC_LEVEL, level)
+  return level
 end
 
 function M.send_bpm(out, bpm)
@@ -120,7 +156,41 @@ function M.parse_directives(text)
     or s:match("(%d+)%s*bpm")
   if bpm then result.bpm = tonumber(bpm) end
 
-  if result.program or result.bpm then return result end
+  if s:match("loop%s+rec%f[%W]") then
+    result.loop_action = "rec"
+  elseif s:match("loop%s+record%f[%W]") then
+    result.loop_action = "rec"
+  elseif s:match("loop%s+play%f[%W]") then
+    result.loop_action = "play"
+  elseif s:match("loop%s+dub%f[%W]") then
+    result.loop_action = "dub"
+  elseif s:match("loop%s+stop%f[%W]") then
+    result.loop_action = "stop"
+  elseif s:match("loop%s+clear%f[%W]") then
+    result.loop_action = "clear"
+  elseif s:match("loop%s+undo%f[%W]") then
+    result.loop_action = "undo"
+  elseif s:match("loop%s+redo%f[%W]") then
+    result.loop_action = "redo"
+  end
+
+  local loop_level = s:match("loop%s+level%s*[:=]?%s*(%d+)")
+    or s:match("loop%s+volume%s*[:=]?%s*(%d+)")
+    or s:match("loop%s+громкость%s*[:=]?%s*(%d+)")
+    or s:match("loop%s+уровень%s*[:=]?%s*(%d+)")
+  if not loop_level and (s:find("loop", 1, true) or result.loop_action) then
+    loop_level = s:match("level%s*[:=]?%s*(%d+)")
+      or s:match("volume%s*[:=]?%s*(%d+)")
+      or s:match("громкость%s*[:=]?%s*(%d+)")
+      or s:match("уровень%s*[:=]?%s*(%d+)")
+  end
+  if loop_level then
+    local v = math.floor(tonumber(loop_level) or 50)
+    if v < 0 then v = 0 elseif v > 100 then v = 100 end
+    result.loop_level = v
+  end
+
+  if result.program or result.bpm or result.loop_action or result.loop_level then return result end
   return nil
 end
 

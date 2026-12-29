@@ -85,6 +85,12 @@ local function enqueue_commands(cmds)
   if cmds.bpm then
     queue[#queue + 1] = { kind = "bpm", value = cmds.bpm }
   end
+  if cmds.loop_level then
+    queue[#queue + 1] = { kind = "loop_level", value = cmds.loop_level }
+  end
+  if cmds.loop_action then
+    queue[#queue + 1] = { kind = "loop_action", value = cmds.loop_action }
+  end
 end
 
 local function fire_range(from_time, to_time)
@@ -107,6 +113,12 @@ local function flush_queue()
         MG30.save_value("last_program", item.value)
       elseif item.kind == "bpm" then
         MG30.save_value("bpm", MG30.send_bpm(out, item.value))
+      elseif item.kind == "loop_level" then
+        local channel = MG30.load_state().channel or 1
+        MG30.save_value("loop_level", MG30.send_loop_level(out, item.value, channel))
+      elseif item.kind == "loop_action" then
+        local channel = MG30.load_state().channel or 1
+        MG30.send_loop_action(out, item.value, channel)
       end
     end
     next_send_at = now + 0.05
