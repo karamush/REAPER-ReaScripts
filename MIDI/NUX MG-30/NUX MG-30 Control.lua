@@ -34,6 +34,8 @@ local current_program = nil
 local last_input_seq = reaper.MIDI_GetRecentInputEvent(0) or 0
 local next_input_poll = 0
 local next_program_query = 0
+local next_drum_query = 0
+local next_query_guard = 0
 
 local function scan_input_events()
   local now = reaper.time_precise()
@@ -52,6 +54,7 @@ local function scan_input_events()
   if #events == 0 then return end
 
   local changed = false
+  local drum_state = nil
   for i = #events, 1, -1 do
     local program = MG30.parse_program_update(events[i].buf)
     if program then
@@ -59,10 +62,18 @@ local function scan_input_events()
       state.last_program = program
       changed = true
     end
+    local drum = MG30.parse_drum_settings(events[i].buf)
+    if drum then
+      drum.known = true
+      drum_state = drum
+    end
   end
   last_input_seq = events[1].seq
   if changed then
     MG30.save_value("last_program", current_program)
+  end
+  if drum_state then
+    MG30.save_drum_settings(drum_state)
   end
 end
 
@@ -77,6 +88,7 @@ local function refresh_output()
       current_program = nil
       last_input_seq = reaper.MIDI_GetRecentInputEvent(0) or 0
       next_program_query = 0
+      next_drum_query = 0
     end
   else
     devname = new_name
@@ -87,9 +99,15 @@ local function poll_program()
   if not out then return end
   scan_input_events()
   local now = reaper.time_precise()
-  if now >= next_program_query then
+  if now >= next_program_query and now >= next_query_guard then
     next_program_query = now + 0.75
     MG30.request_current_program(out)
+    next_query_guard = now + 0.06
+  end
+  if now >= next_drum_query and now >= next_query_guard then
+    next_drum_query = now + 1.5
+    MG30.request_drum_settings(out)
+    next_query_guard = now + 0.06
   end
 end
 
@@ -103,10 +121,21 @@ local function send_program(program)
   end
 end
 
+local function sync_drum_tempo(bpm)
+  if not out or not MG30.drum_follows_main() then return end
+  next_query_guard = reaper.time_precise() + 0.45
+  MG30.query_drum_settings_async(out, function(settings)
+    if settings and out then
+      MG30.send_drum_tempo(out, bpm, settings)
+    end
+  end, 0.5, 0.06)
+end
+
 local function send_bpm(bpm)
   if not out then return end
   state.bpm = MG30.send_bpm(out, bpm)
   MG30.save_value("bpm", state.bpm)
+  sync_drum_tempo(state.bpm)
 end
 
 local function frame()
@@ -194,6 +223,19 @@ local function frame()
     end
 
     reaper.ImGui_EndDisabled(ctx)
+
+    reaper.ImGui_Spacing(ctx)
+    local drum = MG30.load_drum_settings()
+    if drum.known then
+      reaper.ImGui_TextColored(ctx, 0x9CA3AFFF, string.format(
+        "DRUM: %s · громкость %d · BASS %d / MIDDLE %d / TREBLE %d · темп %d BPM%s",
+        drum.playing and "играет" or "стоп",
+        drum.volume, drum.bass, drum.middle, drum.treble, drum.tempo,
+        MG30.drum_follows_main() and " (как основной BPM)" or ""
+      ))
+    else
+      reaper.ImGui_TextColored(ctx, 0x9CA3AFFF, "DRUM: состояние читается…")
+    end
 
     reaper.ImGui_Spacing(ctx)
     reaper.ImGui_Separator(ctx)

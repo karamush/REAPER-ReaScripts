@@ -77,6 +77,39 @@ end
 
 local queue = {}
 local next_send_at = 0
+local pending_drum = nil
+local drum_reply = nil
+local drum_reply_time = 0
+local last_input_seq = reaper.MIDI_GetRecentInputEvent(0) or 0
+local next_input_poll = 0
+local warned_drum_no_reply = false
+
+local function poll_drum_input()
+  local now = reaper.time_precise()
+  if now < next_input_poll then return end
+  next_input_poll = now + 0.05
+  local newest = reaper.MIDI_GetRecentInputEvent(0) or 0
+  if not newest or newest == 0 or newest <= last_input_seq then return end
+  local evs = {}
+  for i = 0, 32 do
+    local seq, buf = reaper.MIDI_GetRecentInputEvent(i)
+    if not seq or seq == 0 or seq <= last_input_seq then break end
+    evs[#evs + 1] = { seq = seq, buf = buf }
+  end
+  if #evs == 0 then return end
+  local newest_seq = evs[1].seq
+  local latest = nil
+  for i = #evs, 1, -1 do
+    local parsed = MG30.parse_drum_settings(evs[i].buf)
+    if parsed then latest = parsed end
+  end
+  last_input_seq = newest_seq
+  if latest then
+    MG30.save_drum_settings(latest)
+    drum_reply = latest
+    drum_reply_time = now
+  end
+end
 
 local function enqueue_commands(cmds)
   if cmds.program then
@@ -91,6 +124,47 @@ local function enqueue_commands(cmds)
   if cmds.loop_action then
     queue[#queue + 1] = { kind = "loop_action", value = cmds.loop_action }
   end
+  if cmds.drum_action then
+    queue[#queue + 1] = { kind = "drum_action", value = cmds.drum_action }
+  end
+  if cmds.drum_volume ~= nil then
+    queue[#queue + 1] = { kind = "drum_volume", value = cmds.drum_volume }
+  end
+
+  local wants_sysex = cmds.drum_bpm ~= nil or cmds.drum_bass ~= nil or
+    cmds.drum_middle ~= nil or cmds.drum_treble ~= nil
+  local drum_bpm = cmds.drum_bpm
+  if cmds.drum_bpm ~= nil then
+    queue[#queue + 1] = { kind = "drum_follow_main", value = false }
+  elseif cmds.drum_follow_main then
+    queue[#queue + 1] = { kind = "drum_follow_main", value = true }
+    if cmds.bpm then
+      drum_bpm = cmds.bpm
+      wants_sysex = true
+    else
+      local st = MG30.load_state()
+      local target = st.bpm
+      if not target then target = math.floor(reaper.Master_GetTempo() + 0.5) end
+      if target then
+        drum_bpm = target
+        wants_sysex = true
+      end
+    end
+  elseif cmds.bpm and MG30.drum_follows_main() then
+    drum_bpm = cmds.bpm
+    wants_sysex = true
+  end
+  if wants_sysex then
+    queue[#queue + 1] = {
+      kind = "drum_sysex",
+      changes = {
+        bpm = drum_bpm,
+        bass = cmds.drum_bass,
+        middle = cmds.drum_middle,
+        treble = cmds.drum_treble,
+      },
+    }
+  end
 end
 
 local function fire_range(from_time, to_time)
@@ -101,12 +175,67 @@ local function fire_range(from_time, to_time)
   end
 end
 
+local function merge_drum_settings(base, changes)
+  local s = MG30.copy_drum_settings(base or MG30.load_drum_settings(), nil)
+  if changes.bpm ~= nil then s.tempo = MG30.clamp_drum_bpm(changes.bpm) end
+  if changes.bass ~= nil then s.bass = changes.bass end
+  if changes.middle ~= nil then s.middle = changes.middle end
+  if changes.treble ~= nil then s.treble = changes.treble end
+  return s
+end
+
+local function process_pending_drum(now)
+  if not pending_drum then return end
+  local out = MG30.find_output()
+  if not out then
+    pending_drum = nil
+    return
+  end
+  if not pending_drum.requested then
+    if now < next_send_at then return end
+    drum_reply = nil
+    MG30.request_drum_settings(out)
+    pending_drum.requested = true
+    pending_drum.requested_at = now
+    pending_drum.deadline = now + 0.45
+    next_send_at = now + 0.05
+    return
+  end
+  local base = nil
+  local ready = false
+  if drum_reply and drum_reply_time and drum_reply_time >= pending_drum.requested_at then
+    base = drum_reply
+    ready = true
+  elseif now >= pending_drum.deadline then
+    base = MG30.load_drum_settings()
+    ready = true
+    if not base.known and not warned_drum_no_reply then
+      warned_drum_no_reply = true
+      reaper.ShowConsoleMsg("NUX MG-30: нет ответа 0x19; включите MG-30 MIDI input в REAPER, " ..
+        "чтобы сохранять BASS/MIDDLE/TREBLE при смене темпа DRUM.\n")
+    end
+  end
+  if not ready then return end
+  if now < pending_drum.requested_at + 0.05 or now < next_send_at then return end
+  local merged = merge_drum_settings(base, pending_drum.changes)
+  merged.known = true
+  MG30.send_drum_write(out, merged)
+  pending_drum = nil
+  next_send_at = now + 0.05
+end
+
 local function flush_queue()
   local now = reaper.time_precise()
+  if pending_drum then
+    process_pending_drum(now)
+    return
+  end
   while #queue > 0 and now >= next_send_at do
     local item = table.remove(queue, 1)
     local out = MG30.find_output()
-    if out then
+    if item.kind == "drum_follow_main" then
+      MG30.set_drum_follow_main(item.value)
+    elseif out then
       if item.kind == "program" then
         local channel = MG30.load_state().channel or 1
         MG30.send_preset(out, item.value, channel)
@@ -119,9 +248,25 @@ local function flush_queue()
       elseif item.kind == "loop_action" then
         local channel = MG30.load_state().channel or 1
         MG30.send_loop_action(out, item.value, channel)
+      elseif item.kind == "drum_action" then
+        local channel = MG30.load_state().channel or 1
+        MG30.send_drum_action(out, item.value, channel)
+      elseif item.kind == "drum_volume" then
+        local channel = MG30.load_state().channel or 1
+        MG30.save_value("drum_volume", MG30.send_drum_volume(out, item.value, channel))
+        local cached = MG30.load_drum_settings()
+        if cached.known then
+          cached.volume = item.value
+          MG30.save_drum_settings(cached)
+        end
+      elseif item.kind == "drum_sysex" then
+        pending_drum = { changes = item.changes, requested = false }
+        break
       end
     end
-    next_send_at = now + 0.05
+    if item.kind ~= "drum_follow_main" then
+      next_send_at = now + 0.05
+    end
     now = reaper.time_precise()
   end
 end
@@ -160,6 +305,7 @@ local function loop()
   end
   was_playing = playing
 
+  poll_drum_input()
   flush_queue()
   reaper.defer(loop)
 end

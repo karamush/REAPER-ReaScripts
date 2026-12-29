@@ -1,5 +1,5 @@
 -- @description NUX MG-30 Control
--- @version 1.1.0
+-- @version 1.2.0
 -- @author Karamush
 -- @about
 --   Управление гитарным процессором NUX MG-30 из REAPER.
@@ -7,8 +7,11 @@
 --   - NUX MG-30 Looper: GUI-панель лупера (REC/PLAY/DUB, STOP, CLEAR, UNDO/REDO, громкость LEVEL).
 --   - NUX MG-30 Looper Rec / Stop / Clear / Undo: отдельные действия без GUI (удобно для тулбара, горячих клавиш и action-маркеров).
 --   - NUX MG-30 Looper Level: действие с вводом уровня лупа 0–100.
---   - NUX MG-30 Send Project BPM: action без GUI для отправки текущего темпа проекта (удобно для action-маркеров).
---   - NUX MG-30 Timeline: фоновая автоматизация по маркерам/заметкам айтемов (например, "MG30: preset 07A, bpm 120", "MG30: loop rec", "MG30: loop level 60"); повторный запуск action включает/выключает её.
+--   - NUX MG-30 Drum Start / Stop: запуск и остановка драм-машины (CC81).
+--   - NUX MG-30 Drum Volume: громкость DRUM 0–100 (0 — визуальный метроном без звука, CC83).
+--   - NUX MG-30 Drum Tempo: свой темп DRUM 30–480 (или main/auto — следовать основному BPM, SysEx 0x19).
+--   - NUX MG-30 Send Project BPM: action без GUI для отправки текущего темпа проекта (удобно для action-маркеров); если у DRUM не задан отдельный темп, темп DRUM обновляется вместе с основным.
+--   - NUX MG-30 Timeline: фоновая автоматизация по маркерам/заметкам айтемов (например, "MG30: preset 07A, bpm 120", "MG30: loop rec", "MG30: drum tempo 140", "MG30: drum volume 0, drum start"); повторный запуск action включает/выключает её. Если в директиве указан только основной bpm, а у DRUM не задан отдельный темп, DRUM получает тот же темп.
 --   Для GUI-панелей требуется расширение ReaImGui (ReaPack → ReaTeam Extensions → ReaImGui).
 -- @metapackage
 -- @provides
@@ -19,6 +22,10 @@
 --   [main] NUX MG-30 Looper Clear.lua
 --   [main] NUX MG-30 Looper Undo.lua
 --   [main] NUX MG-30 Looper Level.lua
+--   [main] NUX MG-30 Drum Start.lua
+--   [main] NUX MG-30 Drum Stop.lua
+--   [main] NUX MG-30 Drum Volume.lua
+--   [main] NUX MG-30 Drum Tempo.lua
 --   [main] NUX MG-30 Send Project BPM.lua
 --   [main] NUX MG-30 Timeline.lua
 --   [nomain] _lib/MG30.lua
