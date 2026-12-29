@@ -1,0 +1,16 @@
+-- @description ReaMix Bridge - Lua bridge for external REAPER control
+-- @version 0.1.0
+-- @author Karamush
+-- @about
+--   ReaMix Bridge — Lua-мост для внешнего управления REAPER через файловую JSON-очередь.
+--   Запускает внутри REAPER фоновый defer-цикл, читает команды из папки ipc/queue
+--   и пишет ответы в ipc/responses. Позволяет внешним инструментам (Python-клиент reamix)
+--   управлять проектом: транспорт, дорожки, FX и их параметры, sends, айтемы, конверты,
+--   рендер, запуск действий. Поддерживает undo-блоки и heartbeat.
+--   После запуска рядом со скриптом создаётся папка ipc/ (queue, responses, tmp, logs).
+--   Подробности — в README.md рядом с этим файлом.
+-- @provides
+--   [main] Karamush Mix Bridge.lua
+--   [main] Show ReaMix IPC Path.lua
+--   [nomain] lua/json.lua
+--   [nomain] lua/handlers.lua

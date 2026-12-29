@@ -144,6 +144,34 @@ EPSILON = 0.0001       -- чувствительность
 
 ---
 
+### 🔀 ReaMix Bridge — Lua-мост для внешнего управления REAPER
+
+Lua-мост, который работает внутри REAPER и позволяет внешним инструментам (Python-клиент [`reamix`](https://github.com/karamush/ReaMixingBridge) и др.) управлять проектом через файловую JSON-очередь: транспорт, дорожки и фейдеры, плагины и их параметры, sends, айтемы, конверты автоматизации, рендер, запуск действий.
+
+Python-клиент, хелперы для сведения/мастеринга и анализ аудио — в отдельном репозитории: **https://github.com/karamush/ReaMixingBridge**.
+
+| Файл | Назначение |
+|------|------------|
+| `ReaMix Bridge.lua` | метапакет ReaPack (не запускается как действие) |
+| `Karamush Mix Bridge.lua` | основной скрипт-мост (запускается как действие) |
+| `Show ReaMix IPC Path.lua` | вспомогательный экшен: печатает путь к `ipc/` и сниппет для Python |
+| `lua/json.lua` | JSON encoder/decoder без зависимостей |
+| `lua/handlers.lua` | реализация команд моста |
+| `README.md` | краткая документация по протоколу и командам |
+| `CHANGELOG` | история версий |
+
+**Как работает:** после запуска действия `Karamush Mix Bridge.lua` скрипт создаёт рядом папку `ipc/` (`queue`, `responses`, `tmp`, `logs`, `bridge.alive`) и в фоне опрашивает `ipc/queue`. Команда — JSON `{"id":"...","cmd":"...","args":{...}}`, ответ — JSON в `ipc/responses/<id>.json`.
+
+**Использование:**
+1. Установите пакет **ReaMix Bridge** через ReaPack (или скопируйте папку `Mixing/ReaMix Bridge` целиком в `Scripts` REAPER).
+2. Запустите действие `Karamush Mix Bridge.lua` (повторный запуск безопасен — второй экземпляр завершится по heartbeat).
+3. Чтобы узнать путь для Python-клиента, запустите действие `Show ReaMix IPC Path.lua` — оно напечатает в консоль REAPER путь к `ipc/`, команду `reamix config set-ipc "<путь>"` и готовый сниппет `Bridge(ipc_dir=...)`.
+4. Шлите команды в `ipc/queue` из Python-клиента [`reamix`](https://github.com/karamush/ReaMixingBridge) или любого другого инструмента.
+
+Подробности — в `Mixing/ReaMix Bridge/README.md`.
+
+---
+
 ## ⌨️ Настройка горячих клавиш
 
 Для быстрого доступа к скриптам назначьте им горячие клавиши:
